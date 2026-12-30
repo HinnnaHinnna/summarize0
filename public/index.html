@@ -2,6 +2,7 @@
 <html lang="en">
 
 <head>
+  <link rel="icon" href="data:,">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="refresh" content="500">
@@ -127,27 +128,27 @@
       });
 
       // 요약 텍스트 함수 (백엔드 호출)
-    async function summarizeText(inputText, prompt) {
-    try {
-    const response = await fetch('/api/summarize', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        inputText: inputText,
-        prompt: prompt
-      })
-    });
-
-    const data = await response.json();
-    return data.result;
-
-  } catch (error) {
-    console.error("Error:", error);
-    return "요약 중 오류가 발생했습니다.";
-  }
-}
+      async function summarizeText(inputText, prompt) {
+        // 오류 안내가 음성으로 읽히지 않도록 실패하면 null을 반환합니다.
+        try {
+          const response = await fetch('/api/summarize', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({inputText, prompt})
+          });
+          const data = await response.json().catch(() => null);
+          if (!response.ok || !data?.result?.trim()) {
+            showAlertMessage(data?.error || '요약 서버 응답 오류 ' + response.status);
+            return null;
+          }
+          return data.result.trim();
+        } catch {
+          showAlertMessage('요약 서버에 연결하지 못했습니다.');
+          return null;
+        } finally {
+          loadingMessage.style.display = 'none';
+        }
+      }
 
       // 요약 버튼 클릭 이벤트 리스너 추가
       summarizeButton.addEventListener('click', async function () {
@@ -159,7 +160,9 @@
           const summary = await summarizeText(inputText, '다음 글을 10 글자 내로 요약하세요:');
           loadingMessage.style.display = 'none'; // 로딩 메시지 숨기기
 
-          if (summary.split(' ').length <= 1) {
+          if (!summary) return;
+          if (!/\s/.test(summary)) {
+            summaryBox.innerText = summary;
             showAlertMessage("완료");
           } else {
             try {
@@ -169,6 +172,7 @@
               // Speech 이벤트 설정
               speech.onEnd = async function () {
                 const shorterSummary = await summarizeText(summaryBox.innerText, '다음 글을 한 개 단어로 요약하세요. 한 개 단어가 되면 요약을 멈추세요:');
+                if (!shorterSummary) return;
                 summaryBox.innerText = shorterSummary + '\n';
                 if (!shorterSummary.includes(' ')) {
                   showAlertMessage("완료");
@@ -216,7 +220,7 @@
 
             speech.onEnd = function () {
               if (currentSentenceIndex < sentences.length) {
-                summaryBox.innerHTML += sentences[currentSentenceIndex] + '.<br>';
+                summaryBox.append(document.createTextNode(sentences[currentSentenceIndex] + '.'), document.createElement('br'));
                 currentSentenceIndex++;
                 if (currentSentenceIndex < sentences.length) {
                   speech.speak(sentences[currentSentenceIndex]);
@@ -235,7 +239,7 @@
             loadingMessage.style.display = 'none';
           }
         } else {
-          console.error('Summarization failed, not attempting to speak.');
+
           // 로딩 메시지 숨기기
           loadingMessage.style.display = 'none';
         }
